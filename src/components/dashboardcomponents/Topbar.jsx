@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { Menu } from "lucide-react";
 import { getInitials } from "./UserContext";
 
@@ -13,9 +13,13 @@ export default function Topbar({ user, onMenu }) {
       </div>
       <div className="flex items-center gap-3">
         <span className="hidden text-label-md text-on-surface sm:block">{user.name}</span>
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-label-md text-on-primary">
-          {getInitials(user.name)}
-        </span>
+        {user.photo ? (
+          <img src={user.photo} alt={user.name} className="h-8 w-8 rounded-full object-cover" />
+        ) : (
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-label-md text-on-primary">
+            {getInitials(user.name)}
+          </span>
+        )}
       </div>
     </header>
   );

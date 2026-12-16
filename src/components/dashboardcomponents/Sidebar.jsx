@@ -1,13 +1,14 @@
-"use client";
+﻿"use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Target, LayoutGrid, User, Search, History, LogOut, X } from "lucide-react";
+import { Target, LayoutGrid, User, Search, History, LogOut, X, FileText } from "lucide-react";
 import { logoutUser } from "@/services/auth";
 import { getInitials } from "./UserContext";
 
 const NAV = [
   { label: "Overview", href: "/userdashboard/dashboard", icon: LayoutGrid },
-  { label: "My Profile & CV", href: "/userdashboard/profile", icon: User },
+  { label: "CV Extraction", href: "/userdashboard/cv", icon: FileText },
+  { label: "My Profile", href: "/userdashboard/profile", icon: User },
   { label: "Find Matches", href: "/userdashboard/matches", icon: Search },
   { label: "History", href: "/userdashboard/history", icon: History },
 ];
@@ -74,9 +75,13 @@ export default function Sidebar({ user, open, onClose }) {
         <div className="relative p-3">
           <div className="flex flex-col gap-3 rounded-xl bg-white/10 p-3 backdrop-blur-sm">
             <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-label-md text-primary">
-                {getInitials(user.name)}
-              </span>
+              {user.photo ? (
+                <img src={user.photo} alt={user.name} className="h-9 w-9 shrink-0 rounded-full object-cover" />
+              ) : (
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-label-md text-primary">
+                  {getInitials(user.name)}
+                </span>
+              )}
               <div className="min-w-0">
                 <p className="truncate text-label-md text-white">{user.name}</p>
                 <p className="truncate text-body-sm text-primary-fixed-dim">{user.email}</p>

@@ -1,10 +1,10 @@
-"use client";
+﻿"use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Target, Mail, Lock, User, Eye, EyeOff, ArrowRight, ArrowLeft, Check, Info } from "lucide-react";
-import { registerUser } from "@/services/auth";
+import { registerUser, resendOtp, verifyOtp } from "@/services/auth";
 
-// ---------- validation and password strength ----------
 function validate(v) {
   const errors = {};
   if (!v.name.trim()) errors.name = "Enter your full name.";
@@ -36,36 +36,17 @@ function getStrength(password) {
   return score;
 }
 
-// ---------- small reusable pieces ----------
 function Reveal({ children, delay = 0, className = "" }) {
   const ref = useRef(null);
   const [shown, setShown] = useState(false);
-
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setShown(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.12 }
-    );
+    const io = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setShown(true); io.disconnect(); } }, { threshold: 0.12 });
     io.observe(el);
     return () => io.disconnect();
   }, []);
-
-  return (
-    <div
-      ref={ref}
-      style={{ transitionDelay: `${delay}ms` }}
-      className={`reveal ${shown ? "is-visible" : ""} ${className}`}
-    >
-      {children}
-    </div>
-  );
+  return <div ref={ref} style={{ transitionDelay: `${delay}ms` }} className={`reveal ${shown ? "is-visible" : ""} ${className}`}>{children}</div>;
 }
 
 function Logo({ dark = false }) {
@@ -74,17 +55,14 @@ function Logo({ dark = false }) {
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary-container to-secondary text-white">
         <Target size={20} strokeWidth={2.2} />
       </span>
-      <span className={`text-headline-sm tracking-tight ${dark ? "text-white" : "text-on-surface"}`}>
-        MatchYourSkills
-      </span>
+      <span className={`text-headline-sm tracking-tight ${dark ? "text-white" : "text-on-surface"}`}>MatchYourSkills</span>
     </Link>
   );
 }
 
-// ---------- left brand panel ----------
 const nextSteps = [
+  { title: "Verify your email", text: "Enter the OTP sent to your email." },
   { title: "Upload your CV", text: "Add a text-based PDF and we read your skills." },
-  { title: "Review your profile", text: "Correct anything the system missed." },
   { title: "Get your matches", text: "See ranked jobs and what to improve." },
 ];
 
@@ -93,70 +71,83 @@ function BrandPanel() {
     <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-primary via-primary-container to-inverse-surface p-12 text-white lg:flex">
       <div className="pointer-events-none absolute -right-20 -top-20 h-80 w-80 rounded-full bg-secondary/30 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 -left-16 h-80 w-80 rounded-full bg-primary-fixed/20 blur-3xl" />
-
-      <div className="relative">
-        <Logo dark />
-      </div>
-
+      <div className="relative"><Logo dark /></div>
       <div className="relative flex flex-col gap-8">
         <Reveal>
           <h1 className="text-headline-lg">Start matching your skills</h1>
-          <p className="mt-3 max-w-sm text-body-lg text-primary-fixed">
-            Create your account and see what happens next.
-          </p>
+          <p className="mt-3 max-w-sm text-body-lg text-primary-fixed">Create your account and see what happens next.</p>
         </Reveal>
-
         <ol className="flex max-w-sm flex-col gap-3">
           {nextSteps.map((s, i) => (
             <Reveal key={s.title} delay={150 + i * 100}>
-              <li className="flex items-start gap-4 rounded-2xl bg-white/10 p-4 backdrop-blur-md transition-transform duration-300 hover:-translate-y-1">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary-fixed/90 text-on-secondary-fixed-variant">
-                  <Check size={16} strokeWidth={3} />
-                </span>
-                <div>
-                  <p className="text-title-md">{s.title}</p>
-                  <p className="text-body-sm text-primary-fixed-dim">{s.text}</p>
-                </div>
+              <li className="flex items-start gap-4 rounded-2xl bg-white/10 p-4 backdrop-blur-md">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary-fixed/90 text-on-secondary-fixed-variant"><Check size={16} strokeWidth={3} /></span>
+                <div><p className="text-title-md">{s.title}</p><p className="text-body-sm text-primary-fixed-dim">{s.text}</p></div>
               </li>
             </Reveal>
           ))}
         </ol>
       </div>
-
-      <p className="relative text-body-sm text-primary-fixed-dim">
-        You apply yourself on the original job page. We never apply for you.
-      </p>
+      <p className="relative text-body-sm text-primary-fixed-dim">You apply yourself on the original job page. We never apply for you.</p>
     </div>
   );
 }
 
-// ---------- success screen ----------
-function SuccessScreen() {
+function OtpForm({ email, onVerified }) {
+  const router = useRouter();
+  const [code, setCode] = useState("");
+  const [status, setStatus] = useState("idle");
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState(`We sent a 6-digit code to ${email}.`);
+
+  const handleVerify = async (e) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(code.trim())) { setError("Enter the 6-digit code."); return; }
+    setStatus("loading");
+    setError("");
+    try {
+      await verifyOtp({ email, code: code.trim() });
+      onVerified();
+      router.push("/userdashboard/dashboard");
+    } catch (err) {
+      setStatus("error");
+      setError(err.data?.detail || "Verification failed. Please try again.");
+    }
+  };
+
+  const handleResend = async () => {
+    setError("");
+    setInfo("");
+    try {
+      await resendOtp({ email, purpose: "register" });
+      setInfo("A new OTP was sent to your email.");
+    } catch (err) {
+      setError(err.data?.detail || "Could not resend OTP.");
+    }
+  };
+
   return (
-    <div className="flex flex-col items-center gap-4 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary-fixed/50 text-secondary">
-        <Check size={28} strokeWidth={3} />
-      </span>
-      <h2 className="text-headline-md">Account created</h2>
-      <p className="max-w-sm text-body-md text-on-surface-variant">
-        Continue to complete your profile.
-      </p>
-      <Link
-        href="/userdashboard/dashboard"
-        className="group mt-2 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary-container px-8 text-label-md text-on-primary shadow-[0_6px_20px_rgba(79,70,229,0.3)] transition-all duration-200 hover:bg-primary active:scale-[0.98]"
-      >
-        Continue <ArrowRight size={18} className="transition-transform duration-200 group-hover:translate-x-1" />
-      </Link>
-    </div>
+    <form onSubmit={handleVerify} className="flex flex-col gap-5">
+      {info && <div className="rounded-xl bg-secondary-container px-4 py-3 text-body-sm text-on-secondary-fixed-variant">{info}</div>}
+      {error && <div role="alert" className="flex items-start gap-3 rounded-xl bg-error-container p-4 text-body-sm text-error"><Info size={18} className="mt-0.5 shrink-0" /><p>{error}</p></div>}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="otp" className="text-label-md text-on-surface">Verification code</label>
+        <input id="otp" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="Enter 6-digit code"
+          className="h-12 w-full rounded-xl bg-surface-container-low px-4 text-body-md text-on-surface outline-none ring-1 ring-outline-variant/60 transition-all placeholder:text-outline focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container" />
+      </div>
+      <button type="submit" disabled={status === "loading"} className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary-container text-label-md text-on-primary shadow-[0_6px_20px_rgba(79,70,229,0.3)] transition-all duration-200 hover:bg-primary disabled:opacity-70">
+        {status === "loading" ? "Verifying..." : <>Verify &amp; Continue <ArrowRight size={18} /></>}
+      </button>
+      <button type="button" onClick={handleResend} className="text-label-md text-primary hover:underline">Resend code</button>
+    </form>
   );
 }
 
-// ---------- signup form ----------
-function SignupForm({ onSuccess }) {
+function SignupForm({ onOtpSent }) {
   const [values, setValues] = useState({ name: "", email: "", password: "", confirm: "", agree: false });
   const [touched, setTouched] = useState({});
   const [showPassword, setShowPassword] = useState(false);
-  const [status, setStatus] = useState("idle"); // idle | loading | error
+  const [status, setStatus] = useState("idle");
   const [formError, setFormError] = useState("");
   const [serverErrors, setServerErrors] = useState({});
 
@@ -167,214 +158,105 @@ function SignupForm({ onSuccess }) {
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setValues((v) => ({ ...v, [name]: type === "checkbox" ? checked : value }));
-    if (serverErrors[name]) {
-      setServerErrors((prev) => {
-        const next = { ...prev };
-        delete next[name];
-        return next;
-      });
-    }
+    if (serverErrors[name]) setServerErrors((prev) => { const next = { ...prev }; delete next[name]; return next; });
   };
   const handleBlur = (e) => setTouched((t) => ({ ...t, [e.target.name]: true }));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setTouched({ name: true, email: true, password: true, confirm: true, agree: true });
-    if (Object.keys(errors).length > 0) return;
-
+    if (Object.keys({ ...validate(values), ...serverErrors }).length > 0) return;
     setStatus("loading");
     setFormError("");
     try {
-      await registerUser(values);
-      onSuccess();
+      const res = await registerUser(values);
+      onOtpSent(res.email || values.email.toLowerCase());
     } catch (err) {
       setStatus("error");
       const d = err.data || {};
       if (err.status === 400 && (d.email || d.password || d.name)) {
-        // Django sends field errors like { email: ["An account with this email already exists."] }
-        setServerErrors({
-          ...(d.email && { email: d.email[0] }),
-          ...(d.password && { password: d.password[0] }),
-          ...(d.name && { name: d.name[0] }),
-        });
+        setServerErrors({ ...(d.email && { email: d.email[0] }), ...(d.password && { password: d.password[0] }), ...(d.name && { name: d.name[0] }) });
       } else {
-        setFormError("Something went wrong. Please try again.");
+        setFormError(d.detail || "Something went wrong. Please try again.");
       }
+    } finally {
+      setStatus((s) => (s === "loading" ? "idle" : s));
     }
   };
 
   const inputClass = (field, extra = "") =>
-    `h-12 w-full rounded-xl bg-surface-container-low text-body-md text-on-surface outline-none ring-1 transition-all placeholder:text-outline focus:bg-surface-container-lowest focus:ring-2 ${extra} ${
-      showError(field) ? "ring-error focus:ring-error" : "ring-outline-variant/60 focus:ring-primary-container"
-    }`;
-
-  const ariaFor = (field) => ({
-    "aria-invalid": showError(field) ? true : undefined,
-    "aria-describedby": showError(field) ? `${field}-error` : undefined,
-  });
-
-  const fieldError = (field) =>
-    showError(field) && (
-      <p id={`${field}-error`} role="alert" className="text-body-sm text-error">{showError(field)}</p>
-    );
-
-  const eyeButton = (
-    <button
-      type="button"
-      onClick={() => setShowPassword((s) => !s)}
-      aria-label={showPassword ? "Hide passwords" : "Show passwords"}
-      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-outline transition-colors hover:text-on-surface"
-    >
-      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-    </button>
-  );
+    `h-12 w-full rounded-xl bg-surface-container-low text-body-md text-on-surface outline-none ring-1 transition-all placeholder:text-outline focus:bg-surface-container-lowest focus:ring-2 ${extra} ${showError(field) ? "ring-error focus:ring-error" : "ring-outline-variant/60 focus:ring-primary-container"}`;
+  const ariaFor = (field) => ({ "aria-invalid": showError(field) ? true : undefined, "aria-describedby": showError(field) ? `${field}-error` : undefined });
+  const fieldError = (field) => showError(field) && <p id={`${field}-error`} role="alert" className="text-body-sm text-error">{showError(field)}</p>;
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
-      {status === "error" && formError && (
-        <div role="alert" className="flex items-start gap-3 rounded-xl bg-error-container p-4 text-body-sm text-error">
-          <Info size={18} className="mt-0.5 shrink-0" />
-          <p>{formError}</p>
-        </div>
-      )}
+      {formError && <div role="alert" className="flex items-start gap-3 rounded-xl bg-error-container p-4 text-body-sm text-error"><Info size={18} className="mt-0.5 shrink-0" /><p>{formError}</p></div>}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="name" className="text-label-md text-on-surface">Full name</label>
-        <div className="relative">
-          <User size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
-          <input
-            id="name" name="name" type="text" autoComplete="name" placeholder="Your full name"
-            value={values.name} onChange={handleChange} onBlur={handleBlur}
-            className={inputClass("name", "pl-11 pr-4")} {...ariaFor("name")}
-          />
-        </div>
+        <div className="relative"><User size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
+          <input id="name" name="name" type="text" autoComplete="name" placeholder="Your full name" value={values.name} onChange={handleChange} onBlur={handleBlur} className={inputClass("name", "pl-11 pr-4")} {...ariaFor("name")} /></div>
         {fieldError("name")}
       </div>
-
       <div className="flex flex-col gap-1.5">
         <label htmlFor="email" className="text-label-md text-on-surface">Email</label>
-        <div className="relative">
-          <Mail size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
-          <input
-            id="email" name="email" type="email" autoComplete="email" placeholder="you@example.com"
-            value={values.email} onChange={handleChange} onBlur={handleBlur}
-            className={inputClass("email", "pl-11 pr-4")} {...ariaFor("email")}
-          />
-        </div>
+        <div className="relative"><Mail size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
+          <input id="email" name="email" type="email" autoComplete="email" placeholder="you@example.com" value={values.email} onChange={handleChange} onBlur={handleBlur} className={inputClass("email", "pl-11 pr-4")} {...ariaFor("email")} /></div>
         {fieldError("email")}
       </div>
-
       <div className="flex flex-col gap-1.5">
         <label htmlFor="password" className="text-label-md text-on-surface">Password</label>
-        <div className="relative">
-          <Lock size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
-          <input
-            id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password"
-            placeholder="At least 8 characters"
-            value={values.password} onChange={handleChange} onBlur={handleBlur}
-            className={inputClass("password", "pl-11 pr-12")} {...ariaFor("password")}
-          />
-          {eyeButton}
+        <div className="relative"><Lock size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
+          <input id="password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" value={values.password} onChange={handleChange} onBlur={handleBlur} className={inputClass("password", "pl-11 pr-12")} {...ariaFor("password")} />
+          <button type="button" onClick={() => setShowPassword((s) => !s)} aria-label={showPassword ? "Hide passwords" : "Show passwords"} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface">{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
         </div>
-        {values.password && (
-          <div className="flex items-center gap-3" aria-live="polite">
-            <div className="flex flex-1 gap-1.5">
-              {[1, 2, 3, 4].map((n) => (
-                <span
-                  key={n}
-                  className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
-                    strength >= n ? STRENGTH[strength].bar : "bg-surface-container-highest"
-                  }`}
-                />
-              ))}
-            </div>
-            <span className={`text-label-sm ${STRENGTH[strength].text}`}>{STRENGTH[strength].label}</span>
-          </div>
-        )}
+        {values.password && <div className="flex items-center gap-3"><div className="flex flex-1 gap-1.5">{[1,2,3,4].map((n)=><span key={n} className={`h-1.5 flex-1 rounded-full ${strength >= n ? STRENGTH[strength].bar : "bg-surface-container-highest"}`} />)}</div><span className={`text-label-sm ${STRENGTH[strength].text}`}>{STRENGTH[strength].label}</span></div>}
         {fieldError("password")}
       </div>
-
       <div className="flex flex-col gap-1.5">
         <label htmlFor="confirm" className="text-label-md text-on-surface">Confirm password</label>
-        <div className="relative">
-          <Lock size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
-          <input
-            id="confirm" name="confirm" type={showPassword ? "text" : "password"} autoComplete="new-password"
-            placeholder="Re-enter your password"
-            value={values.confirm} onChange={handleChange} onBlur={handleBlur}
-            className={inputClass("confirm", "pl-11 pr-4")} {...ariaFor("confirm")}
-          />
-        </div>
+        <div className="relative"><Lock size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
+          <input id="confirm" name="confirm" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your password" value={values.confirm} onChange={handleChange} onBlur={handleBlur} className={inputClass("confirm", "pl-11 pr-4")} {...ariaFor("confirm")} /></div>
         {fieldError("confirm")}
       </div>
-
       <div className="flex flex-col gap-1.5">
-        {/* TODO: link "Terms" and "Privacy Policy" once those pages exist */}
         <label className="flex cursor-pointer select-none items-start gap-2 text-body-md text-on-surface-variant">
-          <input
-            type="checkbox" name="agree" checked={values.agree} onChange={handleChange} onBlur={handleBlur}
-            className="mt-1 h-4 w-4 cursor-pointer rounded accent-primary-container" {...ariaFor("agree")}
-          />
+          <input type="checkbox" name="agree" checked={values.agree} onChange={handleChange} onBlur={handleBlur} className="mt-1 h-4 w-4 cursor-pointer rounded accent-primary-container" {...ariaFor("agree")} />
           <span>I agree to the Terms and Privacy Policy</span>
         </label>
         {fieldError("agree")}
       </div>
-
-      <button
-        type="submit"
-        disabled={status === "loading"}
-        className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary-container text-label-md text-on-primary shadow-[0_6px_20px_rgba(79,70,229,0.3)] transition-all duration-200 hover:bg-primary hover:shadow-[0_8px_24px_rgba(79,70,229,0.4)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
-      >
-        {status === "loading" ? (
-          <>
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-            Creating account...
-          </>
-        ) : (
-          <>
-            Create Account <ArrowRight size={18} className="transition-transform duration-200 group-hover:translate-x-1" />
-          </>
-        )}
+      <button type="submit" disabled={status === "loading"} className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary-container text-label-md text-on-primary shadow-[0_6px_20px_rgba(79,70,229,0.3)] transition-all duration-200 hover:bg-primary active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70">
+        {status === "loading" ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Creating account...</> : <>Create Account <ArrowRight size={18} className="transition-transform duration-200 group-hover:translate-x-1" /></>}
       </button>
     </form>
   );
 }
 
-// ---------- page ----------
 export default function SignupPage() {
-  const [done, setDone] = useState(false);
+  const [step, setStep] = useState("form"); // form | otp
+  const [email, setEmail] = useState("");
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <BrandPanel />
-
       <div className="flex flex-col bg-surface-container-lowest px-6 py-8 sm:px-12 lg:px-16">
         <div className="flex items-center justify-between">
-          <Link href="/" className="group inline-flex items-center gap-2 text-label-md text-on-surface-variant transition-colors hover:text-primary">
-            <ArrowLeft size={18} className="transition-transform duration-200 group-hover:-translate-x-1" />
-            Back to home
-          </Link>
+          <Link href="/" className="group inline-flex items-center gap-2 text-label-md text-on-surface-variant transition-colors hover:text-primary"><ArrowLeft size={18} className="transition-transform duration-200 group-hover:-translate-x-1" />Back to home</Link>
           <div className="lg:hidden"><Logo /></div>
         </div>
-
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-8 py-10">
-          {done ? (
-            <SuccessScreen />
+          {step === "otp" ? (
+            <>
+              <Reveal><h2 className="text-headline-md md:text-headline-lg">Verify your email</h2><p className="mt-2 text-body-md text-on-surface-variant">Enter the code we sent to finish creating your account.</p></Reveal>
+              <Reveal delay={100}><OtpForm email={email} onVerified={() => {}} /></Reveal>
+            </>
           ) : (
             <>
-              <Reveal>
-                <h2 className="text-headline-md md:text-headline-lg">Create your student account</h2>
-                <p className="mt-2 text-body-md text-on-surface-variant">It takes less than a minute.</p>
-              </Reveal>
-
-              <Reveal delay={100}>
-                <SignupForm onSuccess={() => setDone(true)} />
-              </Reveal>
-
-              <p className="text-center text-body-md text-on-surface-variant">
-                Already have an account?{" "}
-                <Link href="/auth/login" className="text-label-md text-primary hover:underline">Log in</Link>
-              </p>
+              <Reveal><h2 className="text-headline-md md:text-headline-lg">Create your student account</h2><p className="mt-2 text-body-md text-on-surface-variant">It takes less than a minute.</p></Reveal>
+              <Reveal delay={100}><SignupForm onOtpSent={(e) => { setEmail(e); setStep("otp"); }} /></Reveal>
+              <p className="text-center text-body-md text-on-surface-variant">Already have an account? <Link href="/auth/login" className="text-label-md text-primary hover:underline">Log in</Link></p>
             </>
           )}
         </div>
