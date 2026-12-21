@@ -34,20 +34,6 @@ export default function ProfilePage() {
   const [education, setEducation] = useState([]);
   const [experiences, setExperiences] = useState([]);
 
-  // Load the saved profile when the page opens.
-  useEffect(() => {
-    (async () => {
-      try {
-        const data = await getProfile();
-        applyProfile(data);
-      } catch (err) {
-        setError(err.data?.detail || "Could not load your profile.");
-      } finally {
-        setPageLoading(false);
-      }
-    })();
-  }, []);
-
   const applyProfile = (data) => {
     setCv(data.cv || null);
     setExtractedText(data.cv?.extracted_text || "");
@@ -71,6 +57,20 @@ export default function ProfilePage() {
       }))
     );
   };
+
+  // Load the saved profile when the page opens.
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await getProfile();
+        applyProfile(data);
+      } catch (err) {
+        setError(err.data?.detail || "Could not load your profile.");
+      } finally {
+        setPageLoading(false);
+      }
+    })();
+  }, []);
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
