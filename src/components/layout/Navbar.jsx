@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Target, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 
 const NAV_LINKS = [
   { label: "Home", href: "/" },
@@ -17,17 +18,17 @@ const AUTH_LINKS = {
 };
 
 
-function Logo({ dark = false }) {
+function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label="MatchYourSkills home">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary-container to-secondary text-white">
-        <Target size={20} strokeWidth={2.2} />
-      </span>
-      <span
-        className={`text-headline-sm tracking-tight ${dark ? "text-inverse-on-surface" : "text-on-surface"}`}
-      >
-        MatchYourSkills
-      </span>
+    <Link href="/" className="flex items-center" aria-label="MatchYourSkills home">
+      <Image
+        src="/logo/skillmatchlogo.png"
+        alt="MatchYourSkills"
+        width={180}
+        height={90}
+        priority
+        className="h-14 w-auto object-contain"
+      />
     </Link>
   );
 }

@@ -1,8 +1,9 @@
 ﻿"use client";
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Target, Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft, Check, Info } from "lucide-react";
+import { Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft, Check, Info } from "lucide-react";
 import { loginUser, resendOtp, verifyOtp } from "@/services/auth";
 
 function validate(v) {
@@ -28,9 +29,15 @@ function Reveal({ children, delay = 0, className = "" }) {
 
 function Logo({ dark = false }) {
   return (
-    <Link href="/" className="flex w-fit items-center gap-2.5" aria-label="MatchYourSkills home">
-      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary-container to-secondary text-white"><Target size={20} strokeWidth={2.2} /></span>
-      <span className={`text-headline-sm tracking-tight ${dark ? "text-white" : "text-on-surface"}`}>MatchYourSkills</span>
+    <Link href="/" className="flex w-fit items-center" aria-label="MatchYourSkills home">
+      <Image
+        src="/logo/skillmatchlogo.png"
+        alt="MatchYourSkills"
+        width={180}
+        height={90}
+        priority
+        className="h-14 w-auto object-contain"
+      />
     </Link>
   );
 }

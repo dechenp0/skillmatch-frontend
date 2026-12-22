@@ -1,7 +1,8 @@
 ﻿"use client";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Target, LayoutGrid, User, Search, History, LogOut, X, FileText } from "lucide-react";
+import { LayoutGrid, User, Search, History, LogOut, X, FileText } from "lucide-react";
 import { logoutUser } from "@/services/auth";
 import { getInitials } from "./UserContext";
 
@@ -38,14 +39,18 @@ export default function Sidebar({ user, open, onClose }) {
         <div className="pointer-events-none absolute -bottom-20 -left-16 h-56 w-56 rounded-full bg-primary-fixed/15 blur-3xl" />
 
         <div className="relative">
-          <div className="flex h-16 items-center justify-between px-5">
-            <Link href="/userdashboard/dashboard" className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-white backdrop-blur-sm">
-                <Target size={20} strokeWidth={2.2} />
-              </span>
-              <span className="text-title-md tracking-tight">MatchYourSkills</span>
+          <div className="flex h-16 items-center justify-between px-4">
+            <Link href="/userdashboard/dashboard" className="flex min-w-0 items-center">
+              <Image
+                src="/logo/skillmatchlogo.png"
+                alt="MatchYourSkills"
+                width={180}
+                height={90}
+                priority
+                className="h-11 w-auto max-w-[190px] object-contain"
+              />
             </Link>
-            <button type="button" onClick={onClose} aria-label="Close menu" className="rounded-lg p-1.5 text-primary-fixed hover:bg-white/10 lg:hidden">
+            <button type="button" onClick={onClose} aria-label="Close menu" className="shrink-0 rounded-lg p-1.5 text-primary-fixed hover:bg-white/10 lg:hidden">
               <X size={20} />
             </button>
           </div>
