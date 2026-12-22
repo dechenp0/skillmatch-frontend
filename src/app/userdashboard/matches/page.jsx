@@ -5,10 +5,11 @@ import Link from "next/link";
 import {
   AlertCircle,
   ArrowRight,
+  BookOpen,
   BriefcaseBusiness,
   CheckCircle2,
   ChevronDown,
-  Clock3,
+  CircleHelp,
   GraduationCap,
   LoaderCircle,
   RotateCcw,
@@ -16,7 +17,6 @@ import {
   Sparkles,
   Target,
   TrendingUp,
-  XCircle,
 } from "lucide-react";
 import { getLatestMatch, runMatch } from "@/services/matches";
 
@@ -39,151 +39,240 @@ const CAREER_INTERESTS = [
   "Other IT",
 ];
 
+const FILTERS = [
+  { id: "all", label: "All jobs", min: 0 },
+  { id: "good", label: "Good or better (50%+)", min: 50 },
+  { id: "strong", label: "Strong matches (70%+)", min: 70 },
+];
+
 const CARD = "rounded-2xl border border-outline-variant/40 bg-surface-container-lowest shadow-sm";
 
-function scoreColor(score) {
-  if (score == null) return "text-outline";
-  if (score >= 70) return "text-secondary";
-  if (score >= 45) return "text-tertiary";
-  return "text-error";
+/* ---------- plain-language helpers ---------- */
+
+// One place that turns a 0-100 number into a word, a colour and a short meaning.
+function band(score) {
+  if (score == null) {
+    return { label: "Not available", text: "text-outline", bar: "bg-outline-variant", chip: "bg-surface-container text-on-surface-variant" };
+  }
+  if (score >= 70) {
+    return { label: "Strong match", text: "text-secondary", bar: "bg-secondary", chip: "bg-secondary-container/60 text-on-secondary-fixed-variant" };
+  }
+  if (score >= 50) {
+    return { label: "Good match", text: "text-secondary", bar: "bg-secondary", chip: "bg-secondary-container/60 text-on-secondary-fixed-variant" };
+  }
+  if (score >= 30) {
+    return { label: "Fair match", text: "text-tertiary", bar: "bg-tertiary-fixed", chip: "bg-tertiary-fixed text-on-tertiary-fixed-variant" };
+  }
+  return { label: "Low match", text: "text-error", bar: "bg-error", chip: "bg-error-container/60 text-error" };
 }
 
-function scoreLabel(value) {
-  return value == null ? "N/A" : `${Math.round(value)}%`;
+function pct(value) {
+  return value == null ? "" : `${Math.round(value)}%`;
 }
 
-function ScoreBar({ label, value, weight }) {
-  const width = value == null ? 0 : Math.max(0, Math.min(100, value));
-  return (
-    <div>
-      <div className="mb-1 flex items-center justify-between text-label-sm">
-        <span className="text-on-surface-variant">
-          {label}
-          {weight ? ` · ${Math.round(weight * 100)}%` : ""}
-        </span>
-        <span className={`font-semibold ${scoreColor(value)}`}>{scoreLabel(value)}</span>
-      </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-surface-container">
-        <div
-          className={`h-full rounded-full transition-all duration-700 ${value == null ? "bg-outline-variant" : value >= 70 ? "bg-secondary" : value >= 45 ? "bg-tertiary-fixed" : "bg-error"}`}
-          style={{ width: `${width}%` }}
-        />
-      </div>
-    </div>
-  );
+function experienceText(years) {
+  if (years == null) return "Experience not stated";
+  if (years === 0) return "Open to freshers";
+  return `Asks for ${years} year${years === 1 ? "" : "s"} of experience`;
 }
 
-function ScoreRing({ value }) {
+function matchAdvice(score, missingCount) {
+  if (score == null) return "";
+  if (score >= 70) return "Your profile fits this job well. Consider applying.";
+  if (score >= 50) {
+    return missingCount > 0
+      ? "A good fit. Learning the skills listed below would make you a stronger candidate."
+      : "A good fit for your profile.";
+  }
+  if (score >= 30) return "Some of your profile fits. You would need to build a few more skills first.";
+  return "Your profile has little in common with this job right now.";
+}
+
+/* ---------- small components ---------- */
+
+function MatchRing({ value }) {
+  const b = band(value);
   const radius = 34;
   const circumference = 2 * Math.PI * radius;
   const shown = value == null ? 0 : Math.max(0, Math.min(100, value));
   return (
-    <div className="relative h-24 w-24 shrink-0">
-      <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90">
-        <circle cx="40" cy="40" r={radius} fill="none" stroke="currentColor" strokeWidth="6" className="text-surface-container" />
-        <circle
-          cx="40"
-          cy="40"
-          r={radius}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference - (shown / 100) * circumference}
-          className={`${scoreColor(value)} transition-all duration-700`}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`text-title-md font-bold ${scoreColor(value)}`}>{value == null ? "--" : Math.round(value)}</span>
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-outline">score</span>
+    <div className="flex w-24 shrink-0 flex-col items-center gap-1.5 sm:w-28">
+      <div className="relative h-24 w-24" role="img" aria-label={`Overall match ${pct(value) || "not available"}, ${b.label}`}>
+        <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90">
+          <circle cx="40" cy="40" r={radius} fill="none" stroke="currentColor" strokeWidth="6" className="text-surface-container" />
+          <circle
+            cx="40"
+            cy="40"
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference - (shown / 100) * circumference}
+            className={`${b.text} transition-all duration-700 motion-reduce:transition-none`}
+          />
+        </svg>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className={`text-title-md font-bold ${b.text}`}>{value == null ? "--" : pct(value)}</span>
+        </div>
       </div>
+      <span className={`rounded-full px-2.5 py-0.5 text-center text-label-sm font-semibold ${b.chip}`}>{b.label}</span>
     </div>
   );
 }
 
+function Factor({ title, hint, status, value }) {
+  const counted = value != null;
+  const b = band(value);
+  const width = counted ? Math.max(0, Math.min(100, value)) : 0;
+  return (
+    <div className="rounded-xl bg-surface-container-low/60 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-label-md font-semibold text-on-surface">{title}</span>
+        <span className={`text-label-sm font-semibold ${counted ? b.text : "text-outline"}`}>{counted ? pct(value) : "Not counted"}</span>
+      </div>
+      <div
+        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-container"
+        role="progressbar"
+        aria-label={title}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={counted ? Math.round(value) : undefined}
+      >
+        <div className={`h-full rounded-full transition-all duration-700 motion-reduce:transition-none ${b.bar}`} style={{ width: `${width}%` }} />
+      </div>
+      <p className="mt-2 text-body-sm font-medium text-on-surface">{status}</p>
+      <p className="text-label-sm text-on-surface-variant">{hint}</p>
+    </div>
+  );
+}
+
+function SkillChip({ children, have }) {
+  return have ? (
+    <span className="inline-flex items-center gap-1 rounded-full bg-secondary-container/60 px-3 py-1 text-label-sm text-on-secondary-fixed-variant">
+      <CheckCircle2 size={13} aria-hidden="true" /> {children}
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 rounded-full bg-tertiary-fixed px-3 py-1 text-label-sm text-on-tertiary-fixed-variant">
+      <BookOpen size={13} aria-hidden="true" /> {children}
+    </span>
+  );
+}
+
 function JobCard({ job, index }) {
-  const [expanded, setExpanded] = useState(index < 2);
+  const [expanded, setExpanded] = useState(false);
   const missing = job.missing_skills || [];
   const required = job.required_skills || [];
+  const missingSet = new Set(missing.map((s) => s.toLowerCase()));
+  const haveSkills = required.filter((s) => !missingSet.has(s.toLowerCase()));
+
+  const skillStatus =
+    required.length === 0
+      ? "The employer did not list specific skills"
+      : `You have ${haveSkills.length} of ${required.length} required skills`;
+
+  const educationStatus =
+    job.education_score == null
+      ? "The employer did not state a requirement"
+      : job.education_score >= 100
+        ? "Your education meets the requirement"
+        : job.education_score > 0
+          ? "Your education partly meets the requirement"
+          : "Your education is below the requirement";
+
+  const experienceStatus =
+    job.experience_score == null
+      ? "The employer did not state a requirement"
+      : job.experience_score >= 100
+        ? "Your experience meets the requirement"
+        : "You have less experience than the job asks for";
 
   return (
-    <article className={`${CARD} overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg`}>
+    <article className={`${CARD} overflow-hidden`}>
       <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:p-6">
-        <ScoreRing value={job.score} />
+        <MatchRing value={job.score} />
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="mb-1 flex items-center gap-2 text-label-sm text-primary">
-                <span className="rounded-full bg-primary-fixed px-2.5 py-0.5 font-semibold">#{index + 1}</span>
-                <span>{job.career_interest}</span>
-              </div>
-              <h2 className="text-title-md text-on-surface sm:text-lg">{job.title}</h2>
+            <div className="min-w-0">
+              <p className="text-label-sm text-on-surface-variant">
+                Rank {index + 1} for {job.career_interest}
+              </p>
+              <h2 className="mt-0.5 text-title-md text-on-surface sm:text-lg">{job.title}</h2>
               <p className="mt-0.5 text-body-sm text-on-surface-variant">{job.company || "Company not listed"}</p>
             </div>
-            <span className="rounded-full bg-surface-container px-3 py-1 text-label-sm text-on-surface-variant">
-              {job.min_experience_years != null
-                ? `${job.min_experience_years} yr${job.min_experience_years === 1 ? "" : "s"}`
-                : "Experience not stated"}
+            <span
+              className={`rounded-full px-3 py-1 text-label-sm ${
+                job.min_experience_years === 0 ? "bg-secondary-container/60 text-on-secondary-fixed-variant" : "bg-surface-container text-on-surface-variant"
+              }`}
+            >
+              {experienceText(job.min_experience_years)}
             </span>
           </div>
 
-          <div className="mt-5 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
-            <ScoreBar label="Profile relevance" value={job.cosine_score} weight={0.4} />
-            <ScoreBar label="Skill match" value={job.skill_score} weight={0.4} />
-            <ScoreBar label="Education" value={job.education_score} weight={0.1} />
-            <ScoreBar label="Experience" value={job.experience_score} weight={0.1} />
+          <p className="mt-3 text-body-sm text-on-surface-variant">{matchAdvice(job.score, missing.length)}</p>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Factor
+              title="Profile similarity"
+              value={job.cosine_score}
+              status={band(job.cosine_score).label === "Not available" ? "Not available" : `${band(job.cosine_score).label.replace(" match", "")} similarity`}
+              hint="How closely your CV reads like this job description"
+            />
+            <Factor title="Skills" value={job.skill_score} status={skillStatus} hint="Your skills compared with the skills the job lists" />
+            <Factor title="Education" value={job.education_score} status={educationStatus} hint="Your degree compared with what the job asks" />
+            <Factor
+              title="Experience"
+              value={job.experience_score}
+              status={experienceStatus}
+              hint={job.min_experience_years === 0 ? "This job accepts freshers" : experienceText(job.min_experience_years)}
+            />
           </div>
-          <p className="mt-2 text-[11px] text-outline">
-            Profile relevance shows how closely your profile matches the job description. Unavailable scores are excluded and weights are rescaled.
-          </p>
         </div>
       </div>
 
       <div className="border-t border-outline-variant/30 bg-surface-container-low/40 px-5 py-4 sm:px-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-label-sm font-semibold uppercase tracking-wide text-outline">Missing skills</span>
-          {missing.length === 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-secondary-container/60 px-3 py-1 text-label-sm text-on-secondary-fixed-variant">
-              <CheckCircle2 size={13} /> No missing required skills
-            </span>
-          ) : (
-            missing.map((skill) => (
-              <span
-                key={skill}
-                className="inline-flex items-center gap-1 rounded-full border border-error/30 bg-error-container/60 px-3 py-1 text-label-sm text-error"
-              >
-                <XCircle size={13} /> {skill}
-              </span>
-            ))
-          )}
-        </div>
-
-        {required.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-label-sm font-semibold uppercase tracking-wide text-outline">Required skills</span>
-            {required.map((skill) => {
-              const isMissing = missing.some((m) => m.toLowerCase() === skill.toLowerCase());
-              return (
-                <span
-                  key={skill}
-                  className={`rounded-full px-3 py-1 text-label-sm ${isMissing ? "bg-error-container/40 text-error line-through" : "bg-primary-fixed/60 text-on-primary-fixed-variant"}`}
-                >
+        {haveSkills.length > 0 && (
+          <div className="mb-3">
+            <p className="mb-1.5 text-label-md font-semibold text-on-surface">Skills you already have</p>
+            <div className="flex flex-wrap gap-2">
+              {haveSkills.map((skill) => (
+                <SkillChip key={skill} have>
                   {skill}
-                </span>
-              );
-            })}
+                </SkillChip>
+              ))}
+            </div>
           </div>
         )}
+
+        <div>
+          <p className="mb-1.5 text-label-md font-semibold text-on-surface">Skills to learn for this job</p>
+          {missing.length === 0 ? (
+            <p className="inline-flex items-center gap-1.5 text-body-sm text-on-surface-variant">
+              <CheckCircle2 size={15} className="text-secondary" aria-hidden="true" />
+              {required.length > 0 ? "You have every skill this job lists." : "No skills listed for this job."}
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {missing.map((skill) => (
+                  <SkillChip key={skill}>{skill}</SkillChip>
+                ))}
+              </div>
+              <p className="mt-1.5 text-label-sm text-on-surface-variant">Learning these would raise your match for this job.</p>
+            </>
+          )}
+        </div>
 
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="mt-4 inline-flex items-center gap-1 text-label-md text-primary hover:underline"
+          aria-expanded={expanded}
+          className="mt-4 inline-flex items-center gap-1 text-label-md text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         >
-          {expanded ? "Hide details" : "Show job details"}
-          <ChevronDown size={15} className={`transition-transform ${expanded ? "rotate-180" : ""}`} />
+          {expanded ? "Hide job description" : "Read job description"}
+          <ChevronDown size={15} className={`transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
         </button>
         {expanded && (
           <p className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-surface p-4 text-body-sm leading-relaxed text-on-surface-variant">
@@ -195,6 +284,33 @@ function JobCard({ job, index }) {
   );
 }
 
+function HowScoringWorks() {
+  return (
+    <details className={`${CARD} group px-5 py-4`}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-label-md font-semibold text-on-surface">
+        <CircleHelp size={16} className="text-primary" aria-hidden="true" />
+        How is the match percentage worked out?
+        <ChevronDown size={15} className="ml-auto transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="mt-3 space-y-2 text-body-sm text-on-surface-variant">
+        <p>Each job gets one overall percentage. It combines four checks:</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li><strong className="text-on-surface">Skills (40%)</strong>: how many of the skills the job lists you already have.</li>
+          <li><strong className="text-on-surface">Profile similarity (40%)</strong>: how closely the wording of your CV matches the job description.</li>
+          <li><strong className="text-on-surface">Education (10%)</strong>: whether your degree level meets what the job asks.</li>
+          <li><strong className="text-on-surface">Experience (10%)</strong>: whether your work experience meets what the job asks.</li>
+        </ul>
+        <p>
+          If a job does not state an education or experience requirement, that check is marked &quot;Not counted&quot; and the other checks
+          carry the weight. The percentage is for comparing jobs with each other. It is not the chance of being hired.
+        </p>
+      </div>
+    </details>
+  );
+}
+
+/* ---------- page ---------- */
+
 export default function MatchesPage() {
   const [interest, setInterest] = useState(CAREER_INTERESTS[0]);
   const [results, setResults] = useState([]);
@@ -203,6 +319,7 @@ export default function MatchesPage() {
   const [matching, setMatching] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [filter, setFilter] = useState("all");
 
   const loadLatest = useCallback(async () => {
     setLoading(true);
@@ -212,7 +329,7 @@ export default function MatchesPage() {
       setResults(data.results || []);
       if (data.run?.career_interest) setInterest(data.run.career_interest);
     } catch (err) {
-      setError(err.data?.detail || "Could not load saved matches.");
+      setError(err.data?.detail || "We could not load your saved results. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -223,30 +340,33 @@ export default function MatchesPage() {
     return () => clearTimeout(timer);
   }, [loadLatest]);
 
-  const topScore = useMemo(
-    () => (results.length ? Math.max(...results.map((r) => r.score ?? 0)) : null),
-    [results]
-  );
+  const best = useMemo(() => (results.length ? Math.max(...results.map((r) => r.score ?? 0)) : null), [results]);
+
+  const activeFilter = FILTERS.find((f) => f.id === filter) || FILTERS[0];
+  const visible = useMemo(() => results.filter((r) => (r.score ?? 0) >= activeFilter.min), [results, activeFilter]);
 
   const handleMatch = async () => {
     setMatching(true);
     setError("");
     setNotice("");
+    setFilter("all");
     try {
       const data = await runMatch(interest);
       setRun({ id: data.run_id, career_interest: data.career_interest });
       setResults(data.results || []);
       setNotice(
         data.count
-          ? `Matched ${data.count} jobs for ${data.career_interest}. Your results were saved.`
-          : `No suitable jobs found for ${data.career_interest}.`
+          ? `Found ${data.count} job${data.count === 1 ? "" : "s"} in ${data.career_interest}, best match first. Your results are saved.`
+          : ""
       );
     } catch (err) {
-      setError(err.data?.detail || "Could not run matching. Please try again.");
+      setError(err.data?.detail || "We could not match your profile. Please try again.");
     } finally {
       setMatching(false);
     }
   };
+
+  const neverMatched = !run && results.length === 0;
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
@@ -254,18 +374,15 @@ export default function MatchesPage() {
         <div className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-primary-fixed/40 blur-3xl" />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary-fixed px-3 py-1 text-label-sm font-semibold text-on-primary-fixed-variant">
-              <Sparkles size={14} /> Match My Skills
-            </div>
-            <h1 className="text-headline-md">Find the jobs that fit your profile</h1>
+            <h1 className="text-headline-md">Find jobs that fit your profile</h1>
             <p className="mt-2 max-w-2xl text-body-md text-on-surface-variant">
-              Uses your confirmed CV skills, education, and experience to rank jobs by profile relevance, skill match,
-              education, and experience. Results are saved to your account.
+              Choose the kind of work you want. We compare your confirmed CV with jobs in that field and rank them from best to worst
+              match, with the skills you still need for each one.
             </p>
           </div>
           <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto">
             <label className="flex flex-1 flex-col gap-1 text-label-md text-on-surface lg:w-72">
-              Career interest
+              What kind of job do you want?
               <select
                 value={interest}
                 onChange={(e) => setInterest(e.target.value)}
@@ -282,92 +399,117 @@ export default function MatchesPage() {
               type="button"
               onClick={handleMatch}
               disabled={matching}
-              className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-primary px-5 text-label-md text-on-primary transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex h-[42px] items-center justify-center gap-2 self-end rounded-xl bg-primary px-5 text-label-md text-on-primary transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              {matching ? <LoaderCircle size={17} className="animate-spin" /> : <Target size={17} />}
-              {matching ? "Matching..." : "Match My Skills"}
+              {matching ? <LoaderCircle size={17} className="animate-spin" aria-hidden="true" /> : <Target size={17} aria-hidden="true" />}
+              {matching ? "Matching..." : "Match my skills"}
             </button>
           </div>
         </div>
       </section>
 
       {error && (
-        <div className="flex flex-col gap-2 rounded-xl bg-error-container px-4 py-3 text-body-sm text-error sm:flex-row sm:items-center sm:justify-between">
+        <div role="alert" className="flex flex-col gap-2 rounded-xl bg-error-container px-4 py-3 text-body-sm text-error sm:flex-row sm:items-center sm:justify-between">
           <span className="inline-flex items-center gap-2">
-            <AlertCircle size={16} /> {error}
+            <AlertCircle size={16} aria-hidden="true" /> {error}
           </span>
           {error.toLowerCase().includes("confirm") && (
             <Link href="/userdashboard/cv" className="inline-flex items-center gap-1 font-semibold underline">
-              Go to CV Extraction <ArrowRight size={14} />
+              Go to your CV profile <ArrowRight size={14} aria-hidden="true" />
             </Link>
           )}
         </div>
       )}
       {notice && (
-        <div className="rounded-xl bg-secondary-container/60 px-4 py-3 text-body-sm text-on-secondary-fixed-variant">
+        <div role="status" className="rounded-xl bg-secondary-container/60 px-4 py-3 text-body-sm text-on-secondary-fixed-variant">
           {notice}
         </div>
       )}
 
-      <section className="grid gap-4 sm:grid-cols-3">
-        <div className={`${CARD} flex items-center gap-4 p-5`}>
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-fixed text-primary">
-            <BriefcaseBusiness size={19} />
-          </span>
-          <div>
-            <p className="text-label-sm text-outline">Ranked jobs</p>
-            <p className="text-stat-counter text-on-surface">{results.length}</p>
+      {results.length > 0 && (
+        <section className="grid gap-4 sm:grid-cols-3">
+          <div className={`${CARD} flex items-center gap-4 p-5`}>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-fixed text-primary">
+              <BriefcaseBusiness size={19} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-label-sm text-on-surface-variant">Jobs found</p>
+              <p className="text-stat-counter text-on-surface">{results.length}</p>
+            </div>
           </div>
-        </div>
-        <div className={`${CARD} flex items-center gap-4 p-5`}>
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary-container text-secondary">
-            <TrendingUp size={19} />
-          </span>
-          <div>
-            <p className="text-label-sm text-outline">Top score</p>
-            <p className={`text-stat-counter ${scoreColor(topScore)}`}>
-              {topScore == null ? "--" : Math.round(topScore)}
-            </p>
+          <div className={`${CARD} flex items-center gap-4 p-5`}>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary-container text-secondary">
+              <TrendingUp size={19} aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-label-sm text-on-surface-variant">Your best match</p>
+              <p className={`text-stat-counter ${band(best).text}`}>
+                {pct(best)} <span className="text-label-md font-semibold">{band(best).label}</span>
+              </p>
+            </div>
           </div>
-        </div>
-        <div className={`${CARD} flex items-center gap-4 p-5`}>
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant">
-            <GraduationCap size={19} />
-          </span>
-          <div>
-            <p className="text-label-sm text-outline">Career interest</p>
-            <p className="mt-1 truncate text-title-md text-on-surface">{run?.career_interest || interest}</p>
+          <div className={`${CARD} flex items-center gap-4 p-5`}>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-tertiary-fixed text-on-tertiary-fixed-variant">
+              <GraduationCap size={19} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-label-sm text-on-surface-variant">Field you chose</p>
+              <p className="truncate text-title-md text-on-surface">{run?.career_interest || interest}</p>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
-      {run && (
-        <div className="flex items-center justify-between gap-3 text-body-sm text-outline">
-          <span className="inline-flex items-center gap-1.5">
-            <Clock3 size={14} /> Saved match run #{run.id}
-          </span>
-          <button
-            type="button"
-            onClick={loadLatest}
-            className="inline-flex items-center gap-1 hover:text-primary hover:underline"
-          >
-            <RotateCcw size={14} /> Reload saved results
+      {run && results.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter jobs by match">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                aria-pressed={filter === f.id}
+                className={`rounded-full px-3.5 py-1.5 text-label-md transition-colors ${
+                  filter === f.id ? "bg-primary text-on-primary" : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={loadLatest} className="inline-flex items-center gap-1 text-body-sm text-on-surface-variant hover:text-primary hover:underline">
+            <RotateCcw size={14} aria-hidden="true" /> Reload my last results
           </button>
         </div>
       )}
 
+      {results.length > 0 && <HowScoringWorks />}
+
       {loading ? (
         <div className={`${CARD} flex items-center justify-center gap-3 p-12 text-body-sm text-on-surface-variant`}>
-          <LoaderCircle size={18} className="animate-spin text-primary" /> Loading your saved matches...
+          <LoaderCircle size={18} className="animate-spin text-primary" aria-hidden="true" /> Loading your saved results...
         </div>
+      ) : neverMatched ? (
+        <section className={`${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center`}>
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-fixed text-primary">
+            <Sparkles size={26} aria-hidden="true" />
+          </span>
+          <h2 className="text-title-md text-on-surface">Ready to find your matches</h2>
+          <p className="max-w-md text-body-sm text-on-surface-variant">
+            Pick the kind of job you want above, then choose &quot;Match my skills&quot;. Make sure your CV profile is confirmed first.
+          </p>
+          <Link href="/userdashboard/cv" className="mt-2 inline-flex items-center gap-2 rounded-xl bg-surface-container px-4 py-2 text-label-md text-on-surface">
+            Check my CV profile
+          </Link>
+        </section>
       ) : results.length === 0 ? (
         <section className={`${CARD} flex flex-col items-center gap-3 px-6 py-16 text-center`}>
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-container text-outline">
-            <Search size={26} />
+            <Search size={26} aria-hidden="true" />
           </span>
-          <h2 className="text-title-md text-on-surface">No suitable jobs found</h2>
+          <h2 className="text-title-md text-on-surface">No suitable jobs found in {run?.career_interest || interest}</h2>
           <p className="max-w-md text-body-sm text-on-surface-variant">
-            Try another career interest, add more skills to your profile, or upload and confirm an updated CV.
+            Try a different field, add more skills to your CV profile, or upload a newer CV.
           </p>
           <div className="mt-2 flex flex-wrap justify-center gap-3">
             <button
@@ -376,20 +518,21 @@ export default function MatchesPage() {
               disabled={matching}
               className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-label-md text-on-primary disabled:opacity-60"
             >
-              <RotateCcw size={15} /> Try again
+              <RotateCcw size={15} aria-hidden="true" /> Try again
             </button>
-            <Link
-              href="/userdashboard/cv"
-              className="inline-flex items-center gap-2 rounded-xl bg-surface-container px-4 py-2 text-label-md text-on-surface"
-            >
-              Update CV profile
+            <Link href="/userdashboard/cv" className="inline-flex items-center gap-2 rounded-xl bg-surface-container px-4 py-2 text-label-md text-on-surface">
+              Update my CV profile
             </Link>
           </div>
         </section>
+      ) : visible.length === 0 ? (
+        <section className={`${CARD} px-6 py-12 text-center text-body-sm text-on-surface-variant`}>
+          No jobs reach {activeFilter.min}% for this field. Choose &quot;All jobs&quot; to see every result.
+        </section>
       ) : (
         <section className="flex flex-col gap-4">
-          {results.map((job, i) => (
-            <JobCard key={`${job.job_id}-${i}`} job={job} index={i} />
+          {visible.map((job, i) => (
+            <JobCard key={`${job.job_id}-${i}`} job={job} index={results.indexOf(job)} />
           ))}
         </section>
       )}

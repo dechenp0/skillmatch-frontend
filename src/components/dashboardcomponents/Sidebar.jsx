@@ -2,6 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { LayoutGrid, User, Search, History, LogOut, X, FileText } from "lucide-react";
 import { logoutUser } from "@/services/auth";
 import { getInitials } from "./UserContext";
@@ -9,16 +10,19 @@ import { getInitials } from "./UserContext";
 const NAV = [
   { label: "Overview", href: "/userdashboard/dashboard", icon: LayoutGrid },
   { label: "CV Extraction", href: "/userdashboard/cv", icon: FileText },
-  { label: "My Profile", href: "/userdashboard/profile", icon: User },
   { label: "Find Matches", href: "/userdashboard/matches", icon: Search },
+  { label: "My Profile", href: "/userdashboard/profile", icon: User },
   { label: "History", href: "/userdashboard/history", icon: History },
 ];
 
 export default function Sidebar({ user, open, onClose }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     try {
       await logoutUser();
     } finally {
@@ -94,7 +98,7 @@ export default function Sidebar({ user, open, onClose }) {
             </div>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => setShowLogoutConfirm(true)}
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-label-md text-primary-fixed transition-colors hover:bg-white/10 hover:text-white"
             >
               <LogOut size={18} /> Log out
@@ -102,6 +106,33 @@ export default function Sidebar({ user, open, onClose }) {
           </div>
         </div>
       </aside>
+
+      {showLogoutConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 px-4" role="dialog" aria-modal="true" aria-label="Confirm log out">
+          <div className="w-full max-w-sm rounded-2xl bg-surface-container-lowest p-6 shadow-xl">
+            <h2 className="text-headline-sm text-on-surface">Log out?</h2>
+            <p className="mt-2 text-body-sm text-on-surface-variant">Are you sure you want to log out of MatchYourSkills?</p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                disabled={loggingOut}
+                className="rounded-xl bg-surface-container px-4 py-2 text-label-md text-on-surface disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="rounded-xl bg-error px-4 py-2 text-label-md text-on-error disabled:opacity-60"
+              >
+                {loggingOut ? "Logging out..." : "Log out"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
