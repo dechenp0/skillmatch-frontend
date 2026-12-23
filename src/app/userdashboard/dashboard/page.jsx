@@ -81,18 +81,39 @@ export default function DashboardPage() {
     {
       label: "Latest match score",
       value: best == null ? "--" : `${Math.round(best)}%`,
-      hint: run ? `${band(best).label} ? ${run.career_interest}` : "Run your first match to see it here",
+      hint: run ? `${band(best).label} · ${run.career_interest}` : "Run your first match to see it here",
       valueClass: best == null ? "text-on-surface" : band(best).text,
     },
     { label: "Skills in profile", value: String(skills.length), hint: skills.length ? "Skills detected from your CV/profile" : "Skills are detected from your CV", valueClass: "text-on-surface" },
   ];
+
+  if (loading) {
+    return (
+      <div className="mx-auto flex max-w-6xl flex-col gap-8">
+        <div>
+          <h1 className="text-headline-md">Welcome back, {firstName}</h1>
+          <p className="mt-1 text-body-md text-on-surface-variant">Loading your overview...</p>
+        </div>
+        <div className="grid gap-6 md:grid-cols-2">
+          {[0, 1].map((i) => (
+            <div key={i} className="h-28 animate-pulse rounded-2xl bg-surface-container-low" />
+          ))}
+        </div>
+        <div className="grid gap-6 lg:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-48 animate-pulse rounded-2xl bg-surface-container-low" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
       <div>
         <h1 className="text-headline-md">Welcome back, {firstName}</h1>
         <p className="mt-1 text-body-md text-on-surface-variant">
-          {run ? "Here is a snapshot of your latest job matches and what to improve next." : "This is where your job matches will appear. First, letâ€™s get your profile ready."}
+          {run ? "Here is a snapshot of your latest job matches and what to improve next." : "This is where your job matches will appear. First, let's get your profile ready."}
         </p>
       </div>
 

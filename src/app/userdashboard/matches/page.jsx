@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Search,
   Sparkles,
-  Target,
   TrendingUp,
 } from "lucide-react";
 import { getLatestMatch, runMatch } from "@/services/matches";
@@ -38,6 +37,8 @@ const CAREER_INTERESTS = [
   "Database Administration",
   "Other IT",
 ];
+
+const CUSTOM_INTEREST = "__custom__";
 
 const FILTERS = [
   { id: "all", label: "All jobs", min: 0 },
@@ -218,7 +219,7 @@ function JobCard({ job, index }) {
               title="Profile similarity"
               value={job.cosine_score}
               status={band(job.cosine_score).label === "Not available" ? "Not available" : `${band(job.cosine_score).label.replace(" match", "")} similarity`}
-              hint="How closely your CV reads like this job description"
+              hint="How much this job's description talks about the skills you have"
             />
             <Factor title="Skills" value={job.skill_score} status={skillStatus} hint="Your skills compared with the skills the job lists" />
             <Factor title="Education" value={job.education_score} status={educationStatus} hint="Your degree compared with what the job asks" />
@@ -313,6 +314,7 @@ function HowScoringWorks() {
 
 export default function MatchesPage() {
   const [interest, setInterest] = useState(CAREER_INTERESTS[0]);
+  const [customInterest, setCustomInterest] = useState("");
   const [results, setResults] = useState([]);
   const [run, setRun] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -327,7 +329,15 @@ export default function MatchesPage() {
       const data = await getLatestMatch();
       setRun(data.run);
       setResults(data.results || []);
-      if (data.run?.career_interest) setInterest(data.run.career_interest);
+      if (data.run?.career_interest) {
+        if (CAREER_INTERESTS.includes(data.run.career_interest)) {
+          setInterest(data.run.career_interest);
+          setCustomInterest("");
+        } else {
+          setInterest(CUSTOM_INTEREST);
+          setCustomInterest(data.run.career_interest);
+        }
+      }
     } catch (err) {
       setError(err.data?.detail || "We could not load your saved results. Check your connection and try again.");
     } finally {
@@ -345,18 +355,24 @@ export default function MatchesPage() {
   const activeFilter = FILTERS.find((f) => f.id === filter) || FILTERS[0];
   const visible = useMemo(() => results.filter((r) => (r.score ?? 0) >= activeFilter.min), [results, activeFilter]);
 
+  const selectedInterest = interest === CUSTOM_INTEREST ? customInterest.trim() : interest;
+
   const handleMatch = async () => {
+    if (!selectedInterest) {
+      setError("Please choose a field or type the kind of job you want.");
+      return;
+    }
     setMatching(true);
     setError("");
     setNotice("");
     setFilter("all");
     try {
-      const data = await runMatch(interest);
+      const data = await runMatch(selectedInterest);
       setRun({ id: data.run_id, career_interest: data.career_interest });
       setResults(data.results || []);
       setNotice(
         data.count
-          ? `Found ${data.count} job${data.count === 1 ? "" : "s"} in ${data.career_interest}, best match first. Your results are saved.`
+          ? `Found ${data.count} job${data.count === 1 ? "" : "s"} for "${data.career_interest}", best match first. Your results are saved.`
           : ""
       );
     } catch (err) {
@@ -393,7 +409,18 @@ export default function MatchesPage() {
                     {item}
                   </option>
                 ))}
+                <option value={CUSTOM_INTEREST}>Other (type your own)</option>
               </select>
+              {interest === CUSTOM_INTEREST && (
+                <input
+                  type="text"
+                  value={customInterest}
+                  onChange={(e) => setCustomInterest(e.target.value)}
+                  placeholder="e.g. UI/UX, Product Design, Cloud Security"
+                  maxLength={80}
+                  className="mt-2 rounded-xl border border-outline-variant bg-surface px-3 py-2.5 text-body-sm text-on-surface placeholder:text-outline"
+                />
+              )}
             </label>
             <button
               type="button"
@@ -401,7 +428,7 @@ export default function MatchesPage() {
               disabled={matching}
               className="inline-flex h-[42px] items-center justify-center gap-2 self-end rounded-xl bg-primary px-5 text-label-md text-on-primary transition-colors hover:bg-primary-container disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              {matching ? <LoaderCircle size={17} className="animate-spin" aria-hidden="true" /> : <Target size={17} aria-hidden="true" />}
+              {matching ? <LoaderCircle size={17} className="animate-spin" aria-hidden="true" /> : null}
               {matching ? "Matching..." : "Match my skills"}
             </button>
           </div>
